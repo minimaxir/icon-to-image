@@ -641,4 +641,20 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn test_all_embedded_icons_render() {
+        let renderer = IconRenderer::new().expect("embedded assets are valid");
+        let config = RenderConfig::new()
+            .canvas_size(32, 32)
+            .icon_size(30)
+            .supersample(1);
+        for name in renderer.list_icons() {
+            let (_, _, pixels) = renderer.render(name, &config).expect("icon is listed");
+            assert!(
+                pixels.iter().any(|&channel| channel != 255),
+                "icon '{name}' is blank"
+            );
+        }
+    }
 }
