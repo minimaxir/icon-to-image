@@ -8,7 +8,7 @@ A high-performance Rust library with Python bindings for rendering [Font Awesome
 
 Features:
 
-- Extremely fast icon rendering (~2ms for a 512x512 image)
+- Extremely fast icon rendering (~1ms for a 512x512 WebP image, ~5ms for PNG)
 - Python bindings via PyO3
 - No Python dependencies: `Pillow` is optional only if using as an image object
 - Supersampling for high-quality antialiased output (2x by default)
@@ -68,13 +68,16 @@ icon-to-image github logo.png --color "#333333" --background transparent
 # Output as WebP
 icon-to-image rocket rocket.webp --color "#FF6B35"
 
+# List all available icons
+icon-to-image list
+
 # Search for icons matching a pattern
 icon-to-image search arrow
 ```
 
 ## Rust Usage
 
-See the documentation on [docs.rs](https://docs.rs/icon-to-image/0.1.6/icon_to_image/).
+See the documentation on [docs.rs](https://docs.rs/icon-to-image/latest/icon_to_image/).
 
 ## Python Usage
 
@@ -296,7 +299,7 @@ Applies to both `render_icon()` and `render_icon_bytes()`:
 
 - This project is a recreation of my four year old Python project, [icon-image](https://github.com/minimaxir/icon-image/tree/master). However, there were several issues with that project: the generations are slow, the generated icons were annoyingly aliased, and the `Pillow` code was a mess and prone to breaking. Therefore, I looked to Rust with Python bindings as it addressed all of the above issues: Claude 4.5 Opus handled them all easily. Normally this type of bespoke project would be kept as private personal project as I have a specific need for this workflow for a _certain_ upcoming project, but Claude's generated code was good enough such that it wasn't a huge lift to polish it for public release.
 - Normally I would use `fontdue` for rendering the glyphs as it's more performant, however `fontdue` does not have the ability to render curves which is very important for most icons.
-- This library technically supports using provided Font Awesome files (e.g. the Pro variants) but I do not have access to Pro for testing.
+- The Rust library technically supports using provided Font Awesome files (e.g. the Pro variants) with `IconRenderer::from_path()`, but I do not have access to Pro for testing.
 
 ## License
 

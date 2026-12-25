@@ -59,10 +59,14 @@ Examples:
   icon-to-image github logo.png --color "#333333" --background transparent
 
   # List available icons
-  icon-to-image --list
+  icon-to-image list
 
   # Search for icons
-  icon-to-image --search arrow
+  icon-to-image search arrow
+
+  # Render the icons named "list" and "search"
+  icon-to-image fa-list list.png
+  icon-to-image fa-search search.png
 """,
     )
 
@@ -124,6 +128,16 @@ Examples:
     )
 
     args = parser.parse_args()
+
+    # Subcommands share the positional slots with ICON and OUTPUT
+    if args.icon == "list":
+        if args.output:
+            parser.error("list takes no arguments (use fa-list to render the icon)")
+        args.list = True
+    elif args.icon == "search":
+        if not args.output:
+            parser.error("search requires a pattern (use fa-search to render the icon)")
+        args.search = args.output
 
     renderer = IconRenderer()
 

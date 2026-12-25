@@ -296,22 +296,46 @@ class TestCommandLine:
             assert img.size == (64, 64)
             assert img.getpixel((0, 0)) == (0, 0, 0, 0)
 
+    @pytest.mark.parametrize("command", ["list", "--list"])
     def test_list(
-        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        command: str,
     ) -> None:
         """Test listing all icons."""
-        assert self.run(monkeypatch, "--list") == 0
+        assert self.run(monkeypatch, command) == 0
         _, names = capsys.readouterr().out.split(":\n")
         assert names.split() == sorted(IconRenderer().list_icons())
 
+    @pytest.mark.parametrize("command", ["search", "--search"])
     def test_search(
-        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        command: str,
     ) -> None:
         """Test searching ignores case and reports missing matches."""
-        assert self.run(monkeypatch, "--search", "HEART") == 0
+        assert self.run(monkeypatch, command, "HEART") == 0
         assert "  heart\n" in capsys.readouterr().out
-        assert self.run(monkeypatch, "--search", "nonexistent-xyz") == 0
+        assert self.run(monkeypatch, command, "nonexistent-xyz") == 0
         assert "No icons found" in capsys.readouterr().out
+
+    @pytest.mark.parametrize("args", [("list", "out.png"), ("search",)])
+    def test_invalid_subcommand_usage(
+        self, monkeypatch: pytest.MonkeyPatch, args: tuple[str, ...]
+    ) -> None:
+        """Test subcommands with extra or missing arguments are usage errors."""
+        assert self.run(monkeypatch, *args) == 2
+
+    @pytest.mark.parametrize("icon", ["fa-list", "fa-search"])
+    def test_render_icon_named_like_subcommand(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, icon: str
+    ) -> None:
+        """Test icons that share a subcommand's name render with the fa- prefix."""
+        path = tmp_path / "icon.png"
+        assert self.run(monkeypatch, icon, str(path)) == 0
+        assert path.exists()
 
     def test_unknown_icon_suggests_similar(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
