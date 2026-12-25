@@ -1,9 +1,16 @@
 [package]
 name = "icon-to-image"
 version = "0.3.0"
-edition = "2021"
+edition = "2024"
+rust-version = "1.90"
 description = "Fast icon font to image renderer with Python bindings"
 license = "MIT"
+repository = "https://github.com/minimaxir/icon-to-image"
+documentation = "https://docs.rs/icon-to-image"
+readme = "README.md"
+keywords = ["font-awesome", "icon", "image", "png", "webp"]
+categories = ["multimedia::images", "rendering", "command-line-utilities"]
+include = ["/src", "/assets", "/benches", "/LICENSE", "/README.md"]
 
 [lib]
 name = "icon_to_image"
@@ -12,10 +19,11 @@ crate-type = ["cdylib", "rlib"]
 [[bin]]
 name = "icon-to-image"
 path = "src/main.rs"
-required-features = []
+required-features = ["cli"]
 
 [features]
-default = []
+default = ["cli"]
+cli = ["dep:clap"]
 python = ["pyo3/extension-module"]
 
 [dependencies]
@@ -45,7 +53,7 @@ rustc-hash = "2.1.5"
 smallvec = "1.16"
 
 # CLI
-clap = { version = "4.6", features = ["derive"] }
+clap = { version = "4.6", features = ["derive"], optional = true }
 
 [dev-dependencies]
 criterion = { version = "0.8.2", features = ["html_reports"] }
@@ -54,12 +62,22 @@ criterion = { version = "0.8.2", features = ["html_reports"] }
 name = "icon_rendering"
 harness = false
 
+[lints.rust]
+missing_debug_implementations = "warn"
+missing_docs = "warn"
+
+[lints.clippy]
+missing_errors_doc = "warn"
+missing_panics_doc = "warn"
+must_use_candidate = "warn"
+return_self_not_must_use = "warn"
+uninlined_format_args = "warn"
+
 [profile.release]
 lto = true
 codegen-units = 1
 opt-level = 3
 strip = true
-panic = "abort"
 
 [profile.bench]
 lto = true

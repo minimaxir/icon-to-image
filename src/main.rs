@@ -2,12 +2,13 @@
 //!
 //! Renders Font Awesome icons to PNG or WebP image files.
 
+use std::io::{self, BufWriter, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
-use icon_to_image::{encode, Color, IconRenderer, ImageFormat, RenderConfig};
+use icon_to_image::{Color, IconRenderer, RenderConfig, save_to_file};
 
 /// Render Font Awesome icons to image files.
 #[derive(Parser)]
@@ -68,52 +69,21 @@ fn main() -> ExitCode {
     let renderer = match IconRenderer::new() {
         Ok(r) => r,
         Err(e) => {
-            eprintln!("Error initializing renderer: {}", e);
+            eprintln!("Error initializing renderer: {e}");
             return ExitCode::FAILURE;
         }
     };
 
-    // Handle subcommands
-    match &cli.command {
-        Some(Commands::List) => {
-            let icons = renderer.list_icons();
-            println!("Available icons ({}):\n", icons.len());
-
-            // Print in columns
-            let mut icons_sorted: Vec<_> = icons.into_iter().collect();
-            icons_sorted.sort();
-
-            let col_width = icons_sorted.iter().map(|s| s.len()).max().unwrap_or(0) + 2;
-            let cols = 80 / col_width;
-
-            for chunk in icons_sorted.chunks(cols) {
-                for name in chunk {
-                    print!("{:width$}", name, width = col_width);
-                }
-                println!();
+    if let Some(command) = &cli.command {
+        return match print_icons(command, renderer.list_icons()) {
+            // The reader, e.g. `head`, does not need the rest of the output.
+            Err(e) if e.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("Error writing output: {e}");
+                ExitCode::FAILURE
             }
-            return ExitCode::SUCCESS;
-        }
-        Some(Commands::Search { pattern }) => {
-            let pattern_lower = pattern.to_lowercase();
-            let icons = renderer.list_icons();
-            let mut matches: Vec<_> = icons
-                .into_iter()
-                .filter(|name| name.to_lowercase().contains(&pattern_lower))
-                .collect();
-            matches.sort();
-
-            if matches.is_empty() {
-                println!("No icons found matching '{}'", pattern);
-            } else {
-                println!("Icons matching '{}' ({}):\n", pattern, matches.len());
-                for name in matches {
-                    println!("  {}", name);
-                }
-            }
-            return ExitCode::SUCCESS;
-        }
-        None => {}
+            Ok(()) => ExitCode::SUCCESS,
+        };
     }
 
     // Validate required arguments for rendering
@@ -132,7 +102,7 @@ fn main() -> ExitCode {
 
     // Check if icon exists
     if !renderer.has_icon(icon) {
-        eprintln!("Error: Icon '{}' not found", icon);
+        eprintln!("Error: Icon '{icon}' not found");
 
         // Suggest similar icons
         let icons = renderer.list_icons();
@@ -192,33 +162,47 @@ fn main() -> ExitCode {
     let (width, height, pixels) = match renderer.render(icon, &config) {
         Ok(result) => result,
         Err(e) => {
-            eprintln!("Error rendering icon: {}", e);
+            eprintln!("Error rendering icon: {e}");
             return ExitCode::FAILURE;
         }
     };
 
-    // Determine output format from extension
-    let format = match output.extension().and_then(|e| e.to_str()) {
-        Some("webp") => ImageFormat::WebP,
-        Some("png") => ImageFormat::Png,
-        _ => ImageFormat::Png,
-    };
-
-    // Encode the image
-    let encoded = match encode(&pixels, width, height, format) {
-        Ok(data) => data,
-        Err(e) => {
-            eprintln!("Error encoding image: {}", e);
-            return ExitCode::FAILURE;
-        }
-    };
-
-    // Write to file
-    if let Err(e) = std::fs::write(output, encoded) {
-        eprintln!("Error writing file: {}", e);
+    if let Err(e) = save_to_file(&pixels, width, height, output) {
+        eprintln!("Error saving image: {e}");
         return ExitCode::FAILURE;
     }
 
     println!("Saved {} to {}", icon, output.display());
     ExitCode::SUCCESS
+}
+
+/// Print the icon names selected by a subcommand in alphabetical order.
+fn print_icons(command: &Commands, mut icons: Vec<&str>) -> io::Result<()> {
+    let mut stdout = BufWriter::new(io::stdout().lock());
+    icons.sort_unstable();
+    match command {
+        Commands::List => {
+            writeln!(stdout, "Available icons ({}):\n", icons.len())?;
+            let column_width = icons.iter().map(|name| name.len()).max().unwrap_or(0) + 2;
+            for row in icons.chunks((80 / column_width).max(1)) {
+                for name in row {
+                    write!(stdout, "{name:column_width$}")?;
+                }
+                writeln!(stdout)?;
+            }
+        }
+        Commands::Search { pattern } => {
+            let pattern_lower = pattern.to_lowercase();
+            icons.retain(|name| name.contains(&pattern_lower));
+            if icons.is_empty() {
+                writeln!(stdout, "No icons found matching '{pattern}'")?;
+            } else {
+                writeln!(stdout, "Icons matching '{pattern}' ({}):\n", icons.len())?;
+                for name in icons {
+                    writeln!(stdout, "  {name}")?;
+                }
+            }
+        }
+    }
+    stdout.flush()
 }

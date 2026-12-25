@@ -41,8 +41,10 @@ Or, add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-icon-to-image = "0.3.0"
+icon-to-image = { version = "0.3.0", default-features = false }
 ```
+
+The default `cli` feature is only needed for the command-line interface. Building requires Rust 1.90 or newer.
 
 ## Command-Line Interface
 

@@ -1,11 +1,12 @@
 //! Single-pass compositing of coverage masks onto a solid background.
 
 use crate::color::Color;
-use crate::mask::{GlyphMask, Row, DENSE_BLOCK};
+use crate::mask::{DENSE_BLOCK, GlyphMask, Row};
 use rayon::prelude::*;
 use smallvec::SmallVec;
+use std::collections::TryReserveError;
 use std::mem::MaybeUninit;
-use wide::{u16x8, u8x16};
+use wide::{u8x16, u16x8};
 
 /// Minimum number of output pixels handled by one parallel task. Smaller images are composited
 /// on the calling thread because thread dispatch would cost more than it saves.
@@ -225,11 +226,15 @@ pub(crate) struct Compositor {
 
 impl Compositor {
     /// Composite `mask` and return tightly packed RGBA bytes.
-    pub(crate) fn compose(&self, mask: &GlyphMask) -> Vec<u8> {
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the output is too large to allocate.
+    pub(crate) fn compose(&self, mask: &GlyphMask) -> Result<Vec<u8>, TryReserveError> {
         let width = self.width as usize;
         let pixel_count = width * self.height as usize;
         if pixel_count == 0 {
-            return Vec::new();
+            return Ok(Vec::new());
         }
 
         let blender = Blender::new(self.icon_color, self.background_color);
@@ -251,7 +256,8 @@ impl Compositor {
             }
         };
 
-        let mut pixels: Vec<Pixel> = Vec::with_capacity(pixel_count);
+        let mut pixels: Vec<Pixel> = Vec::new();
+        pixels.try_reserve_exact(pixel_count)?;
         let output = &mut pixels.spare_capacity_mut()[..pixel_count];
         if pixel_count < 2 * PIXELS_PER_TASK {
             compose_rows(0, output);
@@ -266,7 +272,7 @@ impl Compositor {
         // SAFETY: the chunks above cover all `pixel_count` pixels of the reserved capacity, and
         // `fill_direct` and `fill_downsampled` only return once their whole row is initialized.
         unsafe { pixels.set_len(pixel_count) };
-        pixels.into_flattened()
+        Ok(pixels.into_flattened())
     }
 
     /// Blend runs directly into consecutive output rows without supersampling.
@@ -419,7 +425,7 @@ mod tests {
         let expected = compose_reference(&compositor, mask_size.0, &coverage);
         for mask in GlyphMask::both_storages(mask_size.0, &coverage) {
             assert!(
-                compositor.compose(&mask) == expected,
+                compositor.compose(&mask).as_ref() == Ok(&expected),
                 "{compositor:?} differs from the reference"
             );
         }
@@ -509,6 +515,6 @@ mod tests {
             icon_color: Color::black(),
             background_color: Color::white(),
         };
-        assert!(compositor.compose(&mask).is_empty());
+        assert_eq!(compositor.compose(&mask), Ok(Vec::new()));
     }
 }

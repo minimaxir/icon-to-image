@@ -274,6 +274,43 @@ class TestSaveIcon:
             assert img.size == (300, 200)
 
 
+class TestInvalidInput:
+    """Tests that invalid input raises errors instead of crashing the interpreter."""
+
+    @pytest.mark.parametrize(
+        "color", ["", "#12345", "+1+2+3", "\u20ac\u20ac", "1\u00e9"]
+    )
+    def test_invalid_hex_color(self, renderer: IconRenderer, color: str) -> None:
+        """Test malformed and multibyte hex colors are rejected."""
+        with pytest.raises(ValueError, match="Invalid color format"):
+            renderer.render_icon("heart", icon_color=color)
+
+    @pytest.mark.parametrize(
+        ("canvas_size", "supersample"), [(2**32 - 1, 1), (2**30, 1), (64, 2**32 - 1)]
+    )
+    def test_oversized_dimensions(
+        self, renderer: IconRenderer, canvas_size: int, supersample: int
+    ) -> None:
+        """Test sizes that cannot be rendered are rejected."""
+        with pytest.raises(ValueError, match="Invalid dimensions"):
+            renderer.render_icon_bytes(
+                "heart",
+                canvas_width=canvas_size,
+                canvas_height=canvas_size,
+                icon_size=32,
+                supersample=supersample,
+            )
+
+    def test_save_extension(self, renderer: IconRenderer, tmp_path: Path) -> None:
+        """Test extensions are matched regardless of case and unknown ones rejected."""
+        path = tmp_path / "heart.PNG"
+        renderer.save_icon("heart", str(path))
+        with Image.open(path) as img:
+            assert img.format == "PNG"
+        with pytest.raises(ValueError, match="Unsupported format"):
+            renderer.save_icon("heart", str(tmp_path / "heart.jpg"))
+
+
 class TestCommandLine:
     """Tests for the command-line interface."""
 

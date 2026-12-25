@@ -35,6 +35,7 @@ dev = ["pytest>=7.0", "pillow>=9.0"]
 
 [tool.maturin]
 features = ["python"]
+no-default-features = true
 python-source = "python"
 module-name = "icon_to_image._native"
 strip = true

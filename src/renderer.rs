@@ -12,24 +12,31 @@ use crate::mask::GlyphMask;
 use crate::rotation::RotatedMask;
 use ab_glyph::{Font, FontArc, GlyphId, PxScale};
 use rustc_hash::FxHashMap;
+use std::fmt;
 use std::path::Path;
 use std::sync::{Arc, RwLock};
 
 /// Horizontal anchor position for icon placement.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum HorizontalAnchor {
+    /// Align to the left edge
     Left,
+    /// Center horizontally
     #[default]
     Center,
+    /// Align to the right edge
     Right,
 }
 
 /// Vertical anchor position for icon placement.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum VerticalAnchor {
+    /// Align to the top edge
     Top,
+    /// Center vertically
     #[default]
     Center,
+    /// Align to the bottom edge
     Bottom,
 }
 
@@ -81,11 +88,13 @@ impl Default for RenderConfig {
 
 impl RenderConfig {
     /// Create a new config with default values.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Set canvas dimensions.
+    #[must_use]
     pub fn canvas_size(mut self, width: u32, height: u32) -> Self {
         self.canvas_width = width;
         self.canvas_height = height;
@@ -93,30 +102,35 @@ impl RenderConfig {
     }
 
     /// Set icon size.
+    #[must_use]
     pub fn icon_size(mut self, size: u32) -> Self {
         self.icon_size = size;
         self
     }
 
     /// Set supersampling factor.
+    #[must_use]
     pub fn supersample(mut self, factor: u32) -> Self {
         self.supersample_factor = factor.max(1);
         self
     }
 
     /// Set icon color.
+    #[must_use]
     pub fn icon_color(mut self, color: Color) -> Self {
         self.icon_color = color;
         self
     }
 
     /// Set background color.
+    #[must_use]
     pub fn background_color(mut self, color: Color) -> Self {
         self.background_color = color;
         self
     }
 
     /// Set anchor positions.
+    #[must_use]
     pub fn anchor(mut self, horizontal: HorizontalAnchor, vertical: VerticalAnchor) -> Self {
         self.horizontal_anchor = horizontal;
         self.vertical_anchor = vertical;
@@ -124,6 +138,7 @@ impl RenderConfig {
     }
 
     /// Set pixel offset from anchor.
+    #[must_use]
     pub fn offset(mut self, x: i32, y: i32) -> Self {
         self.offset_x = x;
         self.offset_y = y;
@@ -150,6 +165,7 @@ impl RenderConfig {
     /// // Rotate 90 degrees counter-clockwise
     /// let config = RenderConfig::new().rotate(-90.0);
     /// ```
+    #[must_use]
     pub fn rotate(mut self, degrees: f64) -> Self {
         self.rotate = degrees;
         self
@@ -160,6 +176,7 @@ impl RenderConfig {
     ///
     /// This prevents icons from being larger than the canvas, which would cause
     /// rendering issues.
+    #[must_use]
     pub fn sanitize_icon_size(mut self) -> Self {
         let smaller_dim = self.canvas_width.min(self.canvas_height);
         if self.icon_size > smaller_dim {
@@ -169,7 +186,36 @@ impl RenderConfig {
         }
         self
     }
+
+    /// Check that all supersampled dimensions are small enough to be rendered.
+    fn check_dimensions(&self) -> Result<()> {
+        let ss_factor = self.supersample_factor.max(1);
+        if ss_factor > MAX_SUPERSAMPLE {
+            return Err(IconFontError::InvalidDimensions(format!(
+                "supersampling factor {ss_factor} exceeds the maximum of {MAX_SUPERSAMPLE}"
+            )));
+        }
+        for (name, size, limit) in [
+            ("icon size", self.icon_size, MAX_SUPERSAMPLED_ICON_SIZE),
+            ("canvas width", self.canvas_width, i32::MAX as u32),
+            ("canvas height", self.canvas_height, i32::MAX as u32),
+        ] {
+            let max_size = limit / ss_factor;
+            if size > max_size {
+                return Err(IconFontError::InvalidDimensions(format!(
+                    "{name} {size} exceeds the maximum of {max_size} at {ss_factor}x supersampling"
+                )));
+            }
+        }
+        Ok(())
+    }
 }
+
+/// Largest supported supersampling factor, for which sums of 8-bit samples still fit 32 bits.
+const MAX_SUPERSAMPLE: u32 = 4096;
+/// Largest supported icon size after supersampling. Beyond this, pixel indices of rotated glyphs
+/// could exceed 32 bits.
+const MAX_SUPERSAMPLED_ICON_SIZE: u32 = 1 << 15;
 
 /// Icon font renderer that loads fonts and renders icons to images.
 ///
@@ -189,6 +235,14 @@ pub struct IconRenderer {
     /// Cache of rasterized glyph alpha masks by style/codepoint/size.
     /// Uses RwLock to allow concurrent cache reads (the common path in benchmarks).
     glyph_cache: RwLock<FxHashMap<GlyphCacheKey, Arc<GlyphMask>>>,
+}
+
+impl fmt::Debug for IconRenderer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("IconRenderer")
+            .field("icon_count", &self.icon_count())
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -226,16 +280,13 @@ impl IconRenderer {
     pub fn new() -> Result<Self> {
         let css_parser = CssParser::parse(embedded::FONTAWESOME_CSS)?;
         let font_solid = FontArc::try_from_slice(embedded::FONT_SOLID).map_err(|err| {
-            IconFontError::FontLoadError(format!("Failed to parse embedded fa-solid.otf: {}", err))
+            IconFontError::FontLoadError(format!("Failed to parse embedded fa-solid.otf: {err}"))
         })?;
         let font_regular = FontArc::try_from_slice(embedded::FONT_REGULAR).map_err(|err| {
-            IconFontError::FontLoadError(format!(
-                "Failed to parse embedded fa-regular.otf: {}",
-                err
-            ))
+            IconFontError::FontLoadError(format!("Failed to parse embedded fa-regular.otf: {err}"))
         })?;
         let font_brands = FontArc::try_from_slice(embedded::FONT_BRANDS).map_err(|err| {
-            IconFontError::FontLoadError(format!("Failed to parse embedded fa-brands.otf: {}", err))
+            IconFontError::FontLoadError(format!("Failed to parse embedded fa-brands.otf: {err}"))
         })?;
 
         Ok(Self {
@@ -286,7 +337,7 @@ impl IconRenderer {
         // Parse CSS
         let css_path = assets_dir.join("fontawesome.css");
         let css_content = std::fs::read_to_string(&css_path)
-            .map_err(|e| IconFontError::CssParseError(format!("Failed to read CSS file: {}", e)))?;
+            .map_err(|e| IconFontError::CssParseError(format!("Failed to read CSS file: {e}")))?;
         let css_parser = CssParser::parse(&css_content)?;
 
         Ok(Self {
@@ -308,9 +359,8 @@ impl IconRenderer {
                 e
             ))
         })?;
-        FontArc::try_from_vec(data).map_err(|e| {
-            IconFontError::FontLoadError(format!("Failed to parse font {}: {}", name, e))
-        })
+        FontArc::try_from_vec(data)
+            .map_err(|e| IconFontError::FontLoadError(format!("Failed to parse font {name}: {e}")))
     }
 
     /// Get a parsed font handle for the given style.
@@ -393,12 +443,13 @@ impl IconRenderer {
     ///
     /// # Returns
     ///
-    /// A tuple of (width, height, rgba_pixels) where rgba_pixels is a Vec<u8>
+    /// A tuple of (width, height, rgba_pixels) where rgba_pixels is a `Vec<u8>`
     /// containing width * height * 4 bytes in RGBA order.
     ///
     /// # Errors
     ///
-    /// Returns error if icon not found or rendering fails.
+    /// Returns `IconNotFound` for unknown icons and `InvalidDimensions` if the canvas, icon or
+    /// supersampling factor is too large.
     #[inline]
     pub fn render(&self, icon_name: &str, config: &RenderConfig) -> Result<(u32, u32, Vec<u8>)> {
         // Look up the icon
@@ -421,6 +472,10 @@ impl IconRenderer {
     /// # Returns
     ///
     /// Rendered pixel buffer as (width, height, rgba_pixels).
+    ///
+    /// # Errors
+    ///
+    /// Same as [`render`](Self::render).
     pub fn render_with_style(
         &self,
         icon_name: &str,
@@ -442,6 +497,7 @@ impl IconRenderer {
         mapping: &IconMapping,
         config: &RenderConfig,
     ) -> Result<(u32, u32, Vec<u8>)> {
+        config.check_dimensions()?;
         let pixels = match self.fitted_glyph_mask(mapping, config) {
             Some(mask) if config.rotate.abs() > 0.001 => {
                 composite_rotated(&RotatedMask::new(&mask, config.rotate), config)
@@ -451,11 +507,8 @@ impl IconRenderer {
                 composite(&mask, position, config)
             }
             // Missing glyphs render as background only.
-            None => {
-                let pixel_count = config.canvas_width as usize * config.canvas_height as usize;
-                vec![config.background_color.to_rgba(); pixel_count].into_flattened()
-            }
-        };
+            None => composite(&GlyphMask::empty(), (0, 0), config),
+        }?;
         Ok((config.canvas_width, config.canvas_height, pixels))
     }
 
@@ -490,7 +543,7 @@ impl IconRenderer {
 
 /// Composite a glyph mask onto the configured canvas at a supersampled position.
 #[inline]
-fn composite(mask: &GlyphMask, position: (i32, i32), config: &RenderConfig) -> Vec<u8> {
+fn composite(mask: &GlyphMask, position: (i32, i32), config: &RenderConfig) -> Result<Vec<u8>> {
     Compositor {
         width: config.canvas_width,
         height: config.canvas_height,
@@ -500,10 +553,16 @@ fn composite(mask: &GlyphMask, position: (i32, i32), config: &RenderConfig) -> V
         background_color: config.background_color,
     }
     .compose(mask)
+    .map_err(|e| {
+        IconFontError::InvalidDimensions(format!(
+            "cannot allocate a {}x{} canvas: {e}",
+            config.canvas_width, config.canvas_height
+        ))
+    })
 }
 
 /// Composite the part of a rotated glyph mask that is visible on the configured canvas.
-fn composite_rotated(rotated: &RotatedMask, config: &RenderConfig) -> Vec<u8> {
+fn composite_rotated(rotated: &RotatedMask, config: &RenderConfig) -> Result<Vec<u8>> {
     let ss_factor = config.supersample_factor.max(1);
     let (x, y) = calculate_position(rotated.width(), rotated.height(), config);
     let visible = |position: i32, size: u32, canvas_size: u32| {
@@ -536,10 +595,10 @@ fn calculate_position(width: u32, height: u32, config: &RenderConfig) -> (i32, i
         VerticalAnchor::Bottom => free_y,
     };
 
-    (
-        x + config.offset_x * ss_factor as i32,
-        y + config.offset_y * ss_factor as i32,
-    )
+    let shift = |position: i32, offset: i32| {
+        position.saturating_add(offset.saturating_mul(ss_factor as i32))
+    };
+    (shift(x, config.offset_x), shift(y, config.offset_y))
 }
 
 /// Compute a reduced supersampled icon size that fits the canvas bounds.
@@ -655,6 +714,67 @@ mod tests {
                 pixels.iter().any(|&channel| channel != 255),
                 "icon '{name}' is blank"
             );
+        }
+    }
+
+    #[test]
+    fn test_oversized_dimensions_are_errors() {
+        let renderer = IconRenderer::new().expect("embedded assets are valid");
+        let config = || RenderConfig::new().canvas_size(8, 8).icon_size(8);
+        for config in [
+            config().canvas_size(u32::MAX, u32::MAX),
+            config().canvas_size(u32::MAX, 1),
+            config().canvas_size(1 << 30, 1 << 30).supersample(1),
+            config().icon_size(u32::MAX),
+            config().icon_size(MAX_SUPERSAMPLED_ICON_SIZE / 2 + 1),
+            config().supersample(u32::MAX),
+            config().supersample(MAX_SUPERSAMPLE + 1).icon_size(1),
+        ] {
+            for config in [config.clone(), config.rotate(30.0)] {
+                assert!(
+                    matches!(
+                        renderer.render("heart", &config),
+                        Err(IconFontError::InvalidDimensions(_))
+                    ),
+                    "{config:?} should be rejected"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_maximum_supersampling_matches_regular_supersampling() {
+        let renderer = IconRenderer::new().expect("embedded assets are valid");
+        let render = |factor| {
+            let config = RenderConfig::new()
+                .canvas_size(3, 3)
+                .icon_size(1)
+                .supersample(factor);
+            renderer.render("square", &config).expect("size is valid").2
+        };
+        for (actual, expected) in render(MAX_SUPERSAMPLE).into_iter().zip(render(64)) {
+            assert!(actual.abs_diff(expected) <= 4, "{actual} vs {expected}");
+        }
+    }
+
+    #[test]
+    fn test_extreme_offsets_move_icon_off_canvas() {
+        let renderer = IconRenderer::new().expect("embedded assets are valid");
+        for offset in [i32::MIN, i32::MIN / 2, i32::MAX / 2 + 1, i32::MAX] {
+            for (x, y) in [(offset, 0), (0, offset)] {
+                for degrees in [0.0, 30.0] {
+                    let config = RenderConfig::new()
+                        .canvas_size(32, 32)
+                        .icon_size(30)
+                        .offset(x, y)
+                        .rotate(degrees);
+                    let (_, _, pixels) = renderer.render("heart", &config).expect("size is valid");
+                    assert!(
+                        pixels.iter().all(|&channel| channel == 255),
+                        "offset ({x}, {y}) rotated by {degrees}"
+                    );
+                }
+            }
         }
     }
 }

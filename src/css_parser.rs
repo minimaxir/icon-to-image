@@ -3,7 +3,7 @@
 //! Extracts icon name to Unicode codepoint mappings from Font Awesome CSS files.
 
 use crate::error::{IconFontError, Result};
-use hashbrown::{hash_table::Entry, HashTable};
+use hashbrown::{HashTable, hash_table::Entry};
 use rustc_hash::FxBuildHasher;
 use std::borrow::Cow;
 use std::hash::BuildHasher;
@@ -11,16 +11,21 @@ use std::hash::BuildHasher;
 /// Represents the font style/weight for an icon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum FontStyle {
+    /// Filled icons
     #[default]
     Solid,
+    /// Outlined icons
     Regular,
+    /// Company and brand logos
     Brands,
 }
 
 /// Icon mapping containing the Unicode codepoint and font style.
 #[derive(Debug, Clone)]
 pub struct IconMapping {
+    /// Unicode codepoint of the glyph in the icon font
     pub codepoint: char,
+    /// Font that contains the glyph by default
     pub style: FontStyle,
 }
 
@@ -137,6 +142,7 @@ impl CssParser {
 
     /// Look up an icon by name (with or without "fa-" prefix).
     #[inline]
+    #[must_use]
     pub fn get_icon(&self, name: &str) -> Option<&IconMapping> {
         let name = normalize_ascii_lower(name.strip_prefix("fa-").unwrap_or(name));
         self.index
@@ -147,6 +153,7 @@ impl CssParser {
     }
 
     /// Look up an icon with explicit style override.
+    #[must_use]
     pub fn get_icon_with_style(&self, name: &str, style: FontStyle) -> Option<IconMapping> {
         self.get_icon(name).map(|mapping| IconMapping {
             codepoint: mapping.codepoint,
@@ -154,14 +161,20 @@ impl CssParser {
         })
     }
 
+    /// Get the number of icons, including aliases.
+    #[must_use]
     pub fn icon_count(&self) -> usize {
         self.icons.len()
     }
 
+    /// Check if an icon exists (with or without "fa-" prefix).
+    #[must_use]
     pub fn has_icon(&self, name: &str) -> bool {
         self.get_icon(name).is_some()
     }
 
+    /// List all icon names (without "fa-" prefix) in the order they first appear in the CSS.
+    #[must_use]
     pub fn list_icons(&self) -> Vec<&str> {
         self.icons
             .iter()
@@ -330,8 +343,7 @@ mod tests {
         for digit in ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"] {
             assert!(
                 !is_utility_class(digit),
-                "Digit '{}' should NOT be a utility class",
-                digit
+                "Digit '{digit}' should NOT be a utility class"
             );
         }
         // But size classes like 1x, 2x, 10x ARE utility classes

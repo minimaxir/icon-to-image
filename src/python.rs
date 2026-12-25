@@ -1,14 +1,14 @@
 //! Python bindings for icon_to_image using PyO3.
 
+use pyo3::Borrowed;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyByteArray, PyBytes, PyModule};
-use pyo3::Borrowed;
 
 use crate::color::Color;
 use crate::css_parser::FontStyle as RustFontStyle;
-use crate::encoder::{encode, ImageFormat};
+use crate::encoder::{ImageFormat, encode};
 use crate::renderer::{
     HorizontalAnchor as RustHAnchor, IconRenderer as RustRenderer, RenderConfig as RustConfig,
     VerticalAnchor as RustVAnchor,
@@ -107,7 +107,7 @@ fn parse_color_from_pyobject(ob: &Bound<'_, PyAny>) -> PyResult<Color> {
 
 /// Python-exposed horizontal anchor enum.
 #[pyclass(eq, eq_int, from_py_object)]
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HorizontalAnchor {
     Left,
     Center,
@@ -147,8 +147,7 @@ impl<'a, 'py> FromPyObject<'a, 'py> for FlexHAnchor {
                     _ if s.eq_ignore_ascii_case("center") => Ok(Self(RustHAnchor::Center)),
                     _ if s.eq_ignore_ascii_case("right") => Ok(Self(RustHAnchor::Right)),
                     _ => Err(PyValueError::new_err(format!(
-                        "Invalid horizontal anchor: '{}'. Expected 'left', 'center', or 'right'",
-                        s
+                        "Invalid horizontal anchor: '{s}'. Expected 'left', 'center', or 'right'"
                     ))),
                 },
                 Err(_) => Err(PyValueError::new_err(
@@ -161,7 +160,7 @@ impl<'a, 'py> FromPyObject<'a, 'py> for FlexHAnchor {
 
 /// Python-exposed vertical anchor enum.
 #[pyclass(eq, eq_int, from_py_object)]
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VerticalAnchor {
     Top,
     Center,
@@ -201,8 +200,7 @@ impl<'a, 'py> FromPyObject<'a, 'py> for FlexVAnchor {
                     _ if s.eq_ignore_ascii_case("center") => Ok(Self(RustVAnchor::Center)),
                     _ if s.eq_ignore_ascii_case("bottom") => Ok(Self(RustVAnchor::Bottom)),
                     _ => Err(PyValueError::new_err(format!(
-                        "Invalid vertical anchor: '{}'. Expected 'top', 'center', or 'bottom'",
-                        s
+                        "Invalid vertical anchor: '{s}'. Expected 'top', 'center', or 'bottom'"
                     ))),
                 },
                 Err(_) => Err(PyValueError::new_err(
@@ -220,7 +218,7 @@ impl<'a, 'py> FromPyObject<'a, 'py> for FlexVAnchor {
 /// - Regular: Outlined icons
 /// - Brands: Company/brand logos
 #[pyclass(eq, eq_int, from_py_object)]
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FontStyle {
     Solid,
     Regular,
@@ -263,8 +261,7 @@ impl<'a, 'py> FromPyObject<'a, 'py> for FlexOptionalFontStyle {
                             Ok(Self(Some(RustFontStyle::Brands)))
                         }
                         _ => Err(PyValueError::new_err(format!(
-                            "Invalid font style: '{}'. Expected 'solid', 'regular', or 'brands'",
-                            s
+                            "Invalid font style: '{s}'. Expected 'solid', 'regular', or 'brands'"
                         ))),
                     },
                     Err(_) => Err(PyValueError::new_err(
@@ -278,9 +275,11 @@ impl<'a, 'py> FromPyObject<'a, 'py> for FlexOptionalFontStyle {
 
 /// Python-exposed image format enum.
 #[pyclass(eq, eq_int, from_py_object)]
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutputFormat {
+    /// Lossless PNG
     Png,
+    /// Lossless WebP
     WebP,
 }
 
@@ -315,8 +314,7 @@ impl<'a, 'py> FromPyObject<'a, 'py> for FlexOutputFormat {
                     _ if s.eq_ignore_ascii_case("png") => Ok(Self(ImageFormat::Png)),
                     _ if s.eq_ignore_ascii_case("webp") => Ok(Self(ImageFormat::WebP)),
                     _ => Err(PyValueError::new_err(format!(
-                        "Invalid output format: '{}'. Expected 'png' or 'webp'",
-                        s
+                        "Invalid output format: '{s}'. Expected 'png' or 'webp'"
                     ))),
                 },
                 Err(_) => Err(PyValueError::new_err(
@@ -374,6 +372,7 @@ impl<'a, 'py> FromPyObject<'a, 'py> for FlexOptionalColor {
 ///     >>> with open("heart.png", "wb") as f:
 ///     ...     f.write(png_data)
 #[pyclass]
+#[derive(Debug)]
 pub struct IconRenderer {
     inner: RustRenderer,
 }

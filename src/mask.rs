@@ -202,6 +202,11 @@ impl GlyphMask {
         }
     }
 
+    /// A mask without any pixels.
+    pub(crate) fn empty() -> Self {
+        Self::from_runs(0, 0, Vec::new(), vec![0])
+    }
+
     /// Width in pixels.
     #[inline]
     pub(crate) fn width(&self) -> u32 {
