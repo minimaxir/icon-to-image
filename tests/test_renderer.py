@@ -1,10 +1,8 @@
 """Comprehensive test suite for icon_to_image package."""
 
 import io
-import os
-import tempfile
+import sys
 from pathlib import Path
-from typing import Optional
 
 import pytest
 from PIL import Image
@@ -15,30 +13,22 @@ from icon_to_image import (
     IconRenderer,
     OutputFormat,
     VerticalAnchor,
+    main,
 )
-
-# Path to assets directory
-ASSETS_DIR = Path(__file__).parent.parent / "assets"
 
 
 @pytest.fixture
 def renderer() -> IconRenderer:
     """Create an IconRenderer instance for testing."""
-    return IconRenderer(str(ASSETS_DIR))
+    return IconRenderer()
 
 
 class TestIconRendererInit:
     """Tests for IconRenderer initialization."""
 
-    def test_init_with_valid_path(self) -> None:
-        """Test initialization with valid assets directory."""
-        renderer = IconRenderer(str(ASSETS_DIR))
-        assert renderer.icon_count() > 0
-
-    def test_init_with_invalid_path(self) -> None:
-        """Test initialization with invalid path raises error."""
-        with pytest.raises(ValueError, match="Failed to"):
-            IconRenderer("/nonexistent/path")
+    def test_init_loads_embedded_icons(self) -> None:
+        """Test initialization with the embedded assets."""
+        assert IconRenderer().icon_count() > 0
 
 
 class TestIconLookup:
@@ -260,43 +250,79 @@ class TestSupersampling:
 class TestSaveIcon:
     """Tests for save_icon functionality."""
 
-    def test_save_png(self, renderer: IconRenderer) -> None:
-        """Test saving icon as PNG."""
-        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
-            try:
-                renderer.save_icon("heart", f.name)
-                assert os.path.exists(f.name)
-                img = Image.open(f.name)
-                assert img.format == "PNG"
-            finally:
-                os.unlink(f.name)
+    @pytest.mark.parametrize(("suffix", "image_format"), [("png", "PNG"), ("webp", "WEBP")])
+    def test_save_format(
+        self, renderer: IconRenderer, tmp_path: Path, suffix: str, image_format: str
+    ) -> None:
+        """Test the file extension determines the image format."""
+        path = tmp_path / f"heart.{suffix}"
+        renderer.save_icon("heart", str(path))
+        with Image.open(path) as img:
+            assert img.format == image_format
 
-    def test_save_webp(self, renderer: IconRenderer) -> None:
-        """Test saving icon as WebP."""
-        with tempfile.NamedTemporaryFile(suffix=".webp", delete=False) as f:
-            try:
-                renderer.save_icon("heart", f.name)
-                assert os.path.exists(f.name)
-                img = Image.open(f.name)
-                assert img.format == "WEBP"
-            finally:
-                os.unlink(f.name)
-
-    def test_save_with_options(self, renderer: IconRenderer) -> None:
+    def test_save_with_options(self, renderer: IconRenderer, tmp_path: Path) -> None:
         """Test saving with custom options."""
-        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
-            try:
-                renderer.save_icon(
-                    "star",
-                    f.name,
-                    canvas_width=512,
-                    canvas_height=512,
-                    icon_color="#FFD700",
-                )
-                img = Image.open(f.name)
-                assert img.size == (512, 512)
-            finally:
-                os.unlink(f.name)
+        path = tmp_path / "star.png"
+        renderer.save_icon(
+            "star",
+            str(path),
+            canvas_width=300,
+            canvas_height=200,
+            icon_color="#FFD700",
+        )
+        with Image.open(path) as img:
+            assert img.size == (300, 200)
+
+
+class TestCommandLine:
+    """Tests for the command-line interface."""
+
+    @staticmethod
+    def run(monkeypatch: pytest.MonkeyPatch, *args: str) -> int | str | None:
+        """Run the CLI with the given arguments and return its exit code."""
+        monkeypatch.setattr(sys, "argv", ["icon-to-image", *args])
+        try:
+            main()
+        except SystemExit as e:
+            return e.code
+        return 0
+
+    def test_render(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+        """Test rendering an icon to a file."""
+        path = tmp_path / "heart.png"
+        args = ("heart", str(path), "--size", "64", "--background", "transparent")
+        assert self.run(monkeypatch, *args) == 0
+        with Image.open(path) as img:
+            assert img.size == (64, 64)
+            assert img.getpixel((0, 0)) == (0, 0, 0, 0)
+
+    def test_list(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Test listing all icons."""
+        assert self.run(monkeypatch, "--list") == 0
+        _, names = capsys.readouterr().out.split(":\n")
+        assert names.split() == sorted(IconRenderer().list_icons())
+
+    def test_search(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Test searching ignores case and reports missing matches."""
+        assert self.run(monkeypatch, "--search", "HEART") == 0
+        assert "  heart\n" in capsys.readouterr().out
+        assert self.run(monkeypatch, "--search", "nonexistent-xyz") == 0
+        assert "No icons found" in capsys.readouterr().out
+
+    def test_unknown_icon_suggests_similar(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Test unknown icons fail with suggestions."""
+        assert self.run(monkeypatch, "hear", "out.png") == 1
+        assert "Did you mean: " in capsys.readouterr().err
+
+    def test_missing_output(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Test rendering without an output path is a usage error."""
+        assert self.run(monkeypatch, "heart") == 2
 
 
 class TestBrandIcons:

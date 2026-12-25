@@ -38,10 +38,13 @@ jobs:
             suffix: windows
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
       - uses: PyO3/maturin-action@v1
         with:
           command: build
-          args: --release -i python --out dist
+          args: --release --out dist
       - uses: actions/upload-artifact@v4
         with:
           name: wheels-${{ matrix.suffix }}

@@ -35,7 +35,7 @@ __all__ = [
     "main",
 ]
 
-__version__ = "0.1.6"
+__version__ = "0.2.0"
 
 
 def main() -> None:
@@ -122,42 +122,29 @@ Examples:
         metavar="PATTERN",
         help="Search for icons matching a pattern",
     )
-    parser.add_argument(
-        "--assets",
-        metavar="DIR",
-        help="Path to custom Font Awesome assets directory",
-    )
 
     args = parser.parse_args()
 
-    # Initialize renderer
-    try:
-        renderer = IconRenderer(args.assets)
-    except ValueError as e:
-        print(f"Error initializing renderer: {e}", file=sys.stderr)
-        sys.exit(1)
+    renderer = IconRenderer()
 
     # Handle --list
     if args.list:
-        icons = renderer.list_icons()
+        icons = sorted(renderer.list_icons())
         print(f"Available icons ({len(icons)}):\n")
         # Print in columns
-        icons_sorted = sorted(icons)
-        col_width = max(len(name) for name in icons_sorted) + 2
+        col_width = max(map(len, icons)) + 2
         cols = 80 // col_width
-        for i in range(0, len(icons_sorted), cols):
-            row = icons_sorted[i : i + cols]
+        for i in range(0, len(icons), cols):
+            row = icons[i : i + cols]
             print("".join(name.ljust(col_width) for name in row))
         sys.exit(0)
 
     # Handle --search
     if args.search:
         pattern = args.search.lower()
-        icons = renderer.list_icons()
-        matches = [name for name in icons if pattern in name.lower()]
-        if matches:
+        if matches := sorted(name for name in renderer.list_icons() if pattern in name):
             print(f"Icons matching '{args.search}' ({len(matches)}):\n")
-            for name in sorted(matches):
+            for name in matches:
                 print(f"  {name}")
         else:
             print(f"No icons found matching '{args.search}'")
@@ -171,9 +158,8 @@ Examples:
     if not renderer.has_icon(args.icon):
         print(f"Error: Icon '{args.icon}' not found", file=sys.stderr)
         # Suggest similar icons
-        icons = renderer.list_icons()
-        suggestions = [name for name in icons if args.icon.lower() in name.lower()][:5]
-        if suggestions:
+        pattern = args.icon.lower()
+        if suggestions := [name for name in renderer.list_icons() if pattern in name][:5]:
             print(f"Did you mean: {', '.join(suggestions)}?", file=sys.stderr)
         sys.exit(1)
 

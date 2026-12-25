@@ -29,7 +29,7 @@ image = { version = "0.25.10", default-features = false, features = [
 ] }
 
 # Python bindings
-pyo3 = { version = "0.30.1", optional = true, features = ["abi3-py310"] }
+pyo3 = { version = "0.30.1", optional = true, features = ["abi3-py311"] }
 
 # Error handling
 thiserror = "2.0.24"
