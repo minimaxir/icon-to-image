@@ -41,7 +41,7 @@ Or, add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-icon-to-image = "0.2.0"
+icon-to-image = "0.3.0"
 ```
 
 ## Command-Line Interface
