@@ -20,30 +20,35 @@ python = ["pyo3/extension-module"]
 
 [dependencies]
 # Font rendering
-ab_glyph = "0.2"
+ab_glyph = "0.2.33"
 
 # Image processing
-image = { version = "0.25", default-features = false, features = [
+image = { version = "0.25.10", default-features = false, features = [
     "png",
     "webp",
 ] }
 
 # Python bindings
-pyo3 = { version = "0.27.2", optional = true, features = ["abi3-py310"] }
+pyo3 = { version = "0.30.1", optional = true, features = ["abi3-py310"] }
 
 # Error handling
-thiserror = "2"
-anyhow = "1"
+thiserror = "2.0.24"
 
-# Parallelism for supersampling
-rayon = "1"
+# Parallelism and SIMD for rendering
+rayon = "1.12"
+wide = "1.8"
+bytemuck = "1.25"
+
+# Compact lookup tables and buffers
+hashbrown = { version = "0.17.2", default-features = false }
+rustc-hash = "2.1.5"
+smallvec = "1.16"
 
 # CLI
-clap = { version = "4", features = ["derive"] }
-rustc-hash = "2.1.1"
+clap = { version = "4.6", features = ["derive"] }
 
 [dev-dependencies]
-criterion = { version = "0.5", features = ["html_reports"] }
+criterion = { version = "0.8.2", features = ["html_reports"] }
 
 [[bench]]
 name = "icon_rendering"
@@ -60,4 +65,3 @@ panic = "abort"
 lto = true
 codegen-units = 1
 opt-level = 3
-panic = "unwind"

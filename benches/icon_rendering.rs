@@ -4,8 +4,9 @@
 //! Includes 511x511 and 512x512 sizes specifically to measure SIMD performance
 //! differences (512 is a multiple of 8, enabling potential AVX optimizations).
 
-use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
+use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
 use icon_to_image::{Color, IconRenderer, RenderConfig};
+use std::hint::black_box;
 
 /// Benchmark icon rendering at various sizes.
 fn bench_render_sizes(c: &mut Criterion) {

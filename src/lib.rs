@@ -41,11 +41,14 @@
 //! ```
 
 mod color;
+mod compositor;
 mod css_parser;
 pub mod embedded;
 mod encoder;
 mod error;
+mod mask;
 mod renderer;
+mod rotation;
 
 // Re-export public API
 pub use color::Color;

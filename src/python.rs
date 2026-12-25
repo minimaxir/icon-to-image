@@ -106,7 +106,7 @@ fn parse_color_from_pyobject(ob: &Bound<'_, PyAny>) -> PyResult<Color> {
 }
 
 /// Python-exposed horizontal anchor enum.
-#[pyclass(eq, eq_int)]
+#[pyclass(eq, eq_int, from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum HorizontalAnchor {
     Left,
@@ -160,7 +160,7 @@ impl<'a, 'py> FromPyObject<'a, 'py> for FlexHAnchor {
 }
 
 /// Python-exposed vertical anchor enum.
-#[pyclass(eq, eq_int)]
+#[pyclass(eq, eq_int, from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum VerticalAnchor {
     Top,
@@ -219,7 +219,7 @@ impl<'a, 'py> FromPyObject<'a, 'py> for FlexVAnchor {
 /// - Solid: Filled icons (most common)
 /// - Regular: Outlined icons
 /// - Brands: Company/brand logos
-#[pyclass(eq, eq_int)]
+#[pyclass(eq, eq_int, from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum FontStyle {
     Solid,
@@ -277,7 +277,7 @@ impl<'a, 'py> FromPyObject<'a, 'py> for FlexOptionalFontStyle {
 }
 
 /// Python-exposed image format enum.
-#[pyclass(eq, eq_int)]
+#[pyclass(eq, eq_int, from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum OutputFormat {
     Png,
